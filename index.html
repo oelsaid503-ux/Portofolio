@@ -1099,7 +1099,12 @@ body { background: var(--os-ivory); color: var(--os-ink); }
 .os-bg-spider { position: absolute; color: var(--os-oxblood); opacity: 0.045; width: 170px; height: 170px; will-change: transform; }
 .os-bg-a { top: 4%; inset-inline-end: -66px; }
 .os-bg-b { display: none; }
-.os-drift { position: absolute; inset-block: 0; left: 50%; width: 100vw; transform: translateX(-50%); z-index: 0; pointer-events: none; overflow: hidden; display: none; }
+/* 100% of the page, never 100vw: a vw width is measured with the vertical scrollbar
+   included, so on a real browser it runs past the viewport and adds a horizontal scrollbar. */
+/* The layer is the text column and never wider than it, so it can never add a scrollbar.
+   Each web is then pushed out to the viewport edge with a vw offset, which only moves it:
+   a vw width would be measured with the vertical scrollbar included and overflow the page. */
+.os-drift { position: absolute; inset: 0; z-index: 0; pointer-events: none; display: none; }
 @media (min-width: 1240px) { .os-drift { display: block; } }
 
 /* Narrow screens: the same webs, standing in the gaps between sections rather than in a margin. */
@@ -1116,8 +1121,8 @@ body { background: var(--os-ivory); color: var(--os-ink); }
     .os-drift-gap--right { animation: os-drift-c 55s ease-in-out infinite alternate; }
 }
 .os-drifter { position: absolute; width: 128px; height: 104px; color: var(--os-oxblood); opacity: 0.4; }
-.os-drifter--left { inset-inline-start: 12px; }
-.os-drifter--right { inset-inline-end: 12px; }
+.os-drifter--left { inset-inline-start: calc(50% - 50vw + 12px); }
+.os-drifter--right { inset-inline-end: calc(50% - 50vw + 12px); }
 .os-drifter-web { width: 128px; height: 104px; overflow: visible; transform-origin: 50% 21%; animation: os-breathe 27s ease-in-out infinite; }
 .os-drifter-web path { fill: none; stroke: currentColor; stroke-width: 0.7; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: os-weave 3.6s cubic-bezier(0.3, 0.7, 0.3, 1) forwards; }
 .os-drifter-spider { position: absolute; inset-block-start: 8px; inset-inline-start: 51px; width: 26px; height: 26px; animation: os-crawl-a 26s cubic-bezier(0.42, 0.05, 0.58, 0.95) infinite, os-spider-in 1.6s ease 0.9s both; }
