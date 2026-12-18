@@ -1455,8 +1455,8 @@ body { background: var(--os-ivory); color: var(--os-ink); }
 .os-cover, .os-section, .os-contact { position: relative; }
 .os-root > * { position: relative; z-index: 1; }
 .os-field { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
-.os-field--ink { --os-thread: rgba(36, 21, 23, 0.12); --os-body: rgba(36, 21, 23, 0.28); }
-.os-field--ivory { --os-thread: rgba(246, 240, 229, 0.16); --os-body: rgba(246, 240, 229, 0.24); }
+.os-field--ink { --os-thread: rgba(36, 21, 23, 0.1); --os-body: rgba(36, 21, 23, 0.28); }
+.os-field--ivory { --os-thread: rgba(246, 240, 229, 0.13); --os-body: rgba(246, 240, 229, 0.24); }
 .os-hanger { position: absolute; top: 0; width: 1px; transform-origin: top center; animation: os-sway var(--os-sway, 9s) ease-in-out var(--os-phase2, 0s) infinite alternate; }
 .os-hanger-thread, .os-hanger-trace { position: absolute; inset-block-start: 0; inset-inline-start: 0; width: 1px; height: 100%; transform-origin: top center; will-change: transform; backface-visibility: hidden; }
 .os-hanger-thread { background: linear-gradient(180deg, var(--os-thread) 0%, var(--os-thread) 78%, transparent 100%); transition: transform 240ms cubic-bezier(0.25, 0.6, 0.3, 1); }
@@ -1529,63 +1529,117 @@ body { background: var(--os-ivory); color: var(--os-ink); }
 })();
 
 (function () {
-    // Scroll drives the spiders. Each one carries its own parallax factor and sideways drift, so
-    // the page drags them across the frame at different rates and in different directions. One rAF
-    // loop reads the scroll position, writes only transform, and skips whatever is off screen.
+    // Spiders crawl. Each one travels continuously along its own gently curving path at 15 to
+    // 25 px per second, in any direction, crossing the content, wrapping round when it leaves
+    // its section. The thread stays pinned to its anchor and stretches to wherever the spider
+    // has got to; a faint trail keeps the last stretch of the path drawn in behind it. Scroll
+    // adds a small extra offset, but the crawl is what moves them.
     var nodes = [].slice.call(document.querySelectorAll('.os-hanger, .os-free'));
     if (!nodes.length) return;
     var items = nodes.map(function (el, i) {
         var a = ((i * 2654435761) % 1000) / 1000;
         var b = ((i * 40503) % 1000) / 1000;
+        var c = ((i * 7919) % 1000) / 1000;
+        var base = parseFloat(getComputedStyle(el).height) || 120;
         return {
             el: el,
+            field: el.parentElement,
             thread: el.querySelector('.os-hanger-thread'),
             trace: el.querySelector('.os-hanger-trace'),
             spider: el.querySelector('.os-tiny'),
-            k: -0.5 + a * 1.45,
-            kx: (b - 0.5) * 0.22,
-            phase: b * Math.PI * 2,
-            base: parseFloat(getComputedStyle(el).height) || 120,
-            top: 0,
-            height: 0,
-            reach: 0
+            base: base,
+            x: (b - 0.5) * 30,
+            y: base,
+            heading: a * Math.PI * 2,
+            speed: 15 + c * 10,
+            turnIn: 2 + c * 5,
+            prev: null,
+            trail: { x: 0, y: base },
+            ax: 0, ay: 0, w: 0, h: 0, top: 0, height: 0, driftX: 0, driftY: 0, k: -0.2 + a * 0.45
         };
     });
     function measure() {
         items.forEach(function (it) {
-            var r = it.el.getBoundingClientRect();
-            it.top = r.top + window.scrollY;
-            var p = it.el.parentElement;
-            it.height = (p && p.offsetHeight) || window.innerHeight;
+            var fr = it.field.getBoundingClientRect();
+            var er = it.el.getBoundingClientRect();
+            it.w = fr.width;
+            it.h = fr.height;
+            it.ax = er.left - fr.left + (parseFloat(getComputedStyle(it.el).width) || 1) / 2;
+            it.ay = er.top - fr.top;
+            it.top = fr.top + window.scrollY;
+            it.height = fr.height;
         });
     }
-    var queued = false;
-    function paint() {
-        queued = false;
+    function place(it, scrollLocal) {
+        var dy = it.y + scrollLocal * it.k;
+        var dx = it.x;
+        var len = Math.sqrt(dx * dx + dy * dy) || 1;
+        var ang = Math.atan2(dx, dy);
+        var cap = it.base * 2.4;
+        if (len > cap) {
+            // the silk pays out: the anchor drifts after the spider so the line stays a line
+            var pull = len - cap;
+            var ax0 = Math.sin(ang) * pull, ay0 = Math.cos(ang) * pull;
+            it.ax += ax0; it.ay += ay0;
+            it.x -= ax0; it.y -= ay0;
+            it.trace.x -= ax0; it.trace.y -= ay0;
+            it.driftX += ax0; it.driftY += ay0;
+            it.el.style.transform = 'translate3d(' + it.driftX.toFixed(1) + 'px,' + it.driftY.toFixed(1) + 'px,0)';
+            dx = it.x; dy = it.y + scrollLocal * it.k;
+            len = Math.sqrt(dx * dx + dy * dy) || 1;
+            ang = Math.atan2(dx, dy);
+        }
+        if (it.thread) it.thread.style.transform = 'rotate(' + ang.toFixed(4) + 'rad) scaleY(' + (len / it.base).toFixed(3) + ')';
+        if (it.trace) {
+            var tx = it.trail.x, ty = it.trail.y + scrollLocal * it.k;
+            var tl = Math.sqrt((dx - tx) * (dx - tx) + (dy - ty) * (dy - ty));
+            var ta = Math.atan2(dx - tx, dy - ty);
+            it.trace.style.transform = 'translate3d(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px,0) rotate(' + ta.toFixed(4) + 'rad) scaleY(' + Math.max(0.02, tl / it.base).toFixed(3) + ')';
+        }
+        it.spider.style.transform = 'translate3d(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px,0)';
+    }
+    var last = 0;
+    var trailClock = 0;
+    function frame() {
+        var now = performance.now();
+        var dt = last ? Math.min(0.5, (now - last) / 1000) : 0.016;
+        window.__fr = (window.__fr || 0) + 1; window.__dt = (window.__dt || 0) + dt;
+        last = now;
         var y = window.scrollY;
         var vh = window.innerHeight;
         for (var i = 0; i < items.length; i++) {
             var it = items[i];
-            if (it.top - vh > y + 300 || it.top + it.height < y - 300) continue;
-            var local = y - it.top;
-            var dy = Math.max(-it.base * 0.55, Math.min(260, local * it.k));
-            var dx = Math.max(-56, Math.min(56, local * it.kx)) + Math.sin(local * 0.004 + it.phase) * 7;
-            if (it.thread) it.thread.style.transform = 'scaleY(' + Math.max(0.15, (it.base + dy) / it.base).toFixed(3) + ')';
-            if (it.trace) {
-                if (Math.abs(dy) > it.reach) it.reach = Math.abs(dy);
-                it.trace.style.transform = 'scaleY(' + Math.max(0.02, (it.base + it.reach) / it.base).toFixed(3) + ')';
+            var visible = it.top - vh < y + 200 && it.top + it.height > y - 200;
+            if (!visible) continue;
+            it.turnIn -= dt;
+            if (it.turnIn <= 0) {
+                it.heading += (Math.random() - 0.5) * 2.2;
+                it.turnIn = 2.5 + Math.random() * 5;
             }
-            var t = 'translate3d(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px,0)';
-            if (it.spider) it.spider.style.transform = t;
+            it.heading += (Math.random() - 0.5) * 0.35 * dt;
+            it.x += Math.cos(it.heading) * it.speed * dt;
+            it.y += Math.sin(it.heading) * it.speed * dt;
+            var pad = 6;
+            var minX = -it.ax + pad, maxX = it.w - it.ax - pad;
+            var minY = -it.ay + pad, maxY = it.h - it.ay - pad;
+            if (it.x < minX) it.x = maxX; else if (it.x > maxX) it.x = minX;
+            if (it.y < minY) it.y = maxY; else if (it.y > maxY) it.y = minY;
+            place(it, y - it.top);
         }
+        trailClock += dt;
+        if (trailClock > 1.4) {
+            trailClock = 0;
+            for (var j = 0; j < items.length; j++) { items[j].trail.x = items[j].x; items[j].trail.y = items[j].y; }
+        }
+        requestAnimationFrame(frame);
     }
-    function schedule() { if (!queued) { queued = true; requestAnimationFrame(paint); } }
     measure();
-    window.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', function () { measure(); schedule(); }, { passive: true });
-    if ('ResizeObserver' in window) new ResizeObserver(function () { measure(); schedule(); }).observe(document.body);
-    setTimeout(function () { measure(); schedule(); }, 600);
-    schedule();
+    window.__dbg = items;
+    items.forEach(function (it) { place(it, 0); });
+    window.addEventListener('resize', measure, { passive: true });
+    if ('ResizeObserver' in window) new ResizeObserver(measure).observe(document.body);
+    setTimeout(measure, 500);
+    requestAnimationFrame(frame);
 })();
 </script>
 </body>
